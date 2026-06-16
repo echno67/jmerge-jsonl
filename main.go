@@ -12,6 +12,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	keyField := flags.String("key", "id", "record field used as the merge key")
 	versionField := flags.String("version", "updated_at", "numeric field that decides the newest record")
+	stats := flags.Bool("stats", false, "print merge counts to stderr")
 	flags.Usage = func() {
 		fmt.Fprintf(stderr, "usage: jmerge [flags] <file.jsonl>...\n\n")
 		flags.PrintDefaults()
@@ -25,6 +26,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	shards := make([][]Record, 0, len(paths))
+	total := 0
 	for _, path := range paths {
 		var reader io.Reader
 		if path == "-" {
@@ -43,6 +45,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "jmerge: %s: %v\n", path, err)
 			return 1
 		}
+		total += len(records)
 		shards = append(shards, records)
 	}
 	merged, err := MergeRecords(shards, *keyField, *versionField)
@@ -53,6 +56,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err := WriteRecords(stdout, merged); err != nil {
 		fmt.Fprintf(stderr, "jmerge: %v\n", err)
 		return 1
+	}
+	if *stats {
+		fmt.Fprintf(stderr, "jmerge: read %d records from %d files, kept %d\n", total, len(paths), len(merged))
 	}
 	return 0
 }
